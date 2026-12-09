@@ -6,7 +6,7 @@ const parse = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m
 const isWeekday = d => d.getDay()>=1 && d.getDay()<=5;
 const pick = a => a[Math.floor(Math.random()*a.length)];
 
-let state = { goal:200000, year:2027, weeksOff:4, rate:75, practice:true, practiceStart:null, entries:[], off:[] };
+let state = { goal:200000, year:2027, weeksOff:4, rate:70, practice:true, practiceStart:null, entries:[], off:[] };
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s&&Array.isArray(s.entries)) state={...state,...s}; if(!Array.isArray(state.off)) state.off=[]; }catch(e){} }
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ toast('Could not save in this browser'); }
@@ -28,6 +28,13 @@ function byDay(){
   const m={};
   state.entries.forEach(e=>{ if(isDaily(e)&&inYear(e)) m[e.date]=(m[e.date]||0)+e.amount; });
   return m;
+}
+
+function dailyLabel(e){
+  if(e.kind==='off') return '';
+  const who=[e.client,e.project].filter(Boolean).map(esc).join(' · ');
+  const hrs=e.hours>0?`${GoalCalc.fmtH(e.hours)}${e.rate>0?' @ '+fmt2(e.rate)+'/hr':''}`:'';
+  return (who?`<div class="n">${who}</div>`:'')+(hrs?`<div class="meta">${hrs}</div>`:'')+(!who&&e.note?`<div class="n">${esc(e.note)}</div>`:'');
 }
 
 function render(){
@@ -135,15 +142,20 @@ function render(){
   const items=[...state.entries.filter(isDaily).map(e=>({...e,kind:'earn'})),...state.off.map(o=>({date:o,kind:'off',id:'off-'+o}))]
     .sort((a,b)=>b.date.localeCompare(a.date)).slice(0,60);
   document.getElementById('entries').innerHTML=items.length?items.map(e=>`
-    <div class="entry"><div><div class="d">${parse(e.date).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</div>${e.note?`<div class="n">${esc(e.note)}</div>`:''}</div>
-    <div style="display:flex;align-items:center;gap:6px">${e.kind==='off'?'<span class="a offtag">🌴 Day off</span>':`<span class="a mono">${fmt2(e.amount)}</span>`}<button class="del" title="Delete" onclick="del('${e.id}')">✕</button></div></div>`).join('')
+    <div class="entry${editingIds().includes(String(e.id))?' editing':''}"><div><div class="d">${parse(e.date).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</div>${dailyLabel(e)}</div>
+    <div style="display:flex;align-items:center;gap:6px">${e.kind==='off'?'<span class="a offtag">🌴 Day off</span>':`<span class="a">${fmt2(e.amount)}</span><button class="edit" title="Edit" onclick="startEdit('${e.id}')">✎</button>`}<button class="del" title="Delete" onclick="del('${e.id}')">✕</button></div></div>`).join('')
     :'<div class="empty">No entries yet. Log your first earnings to get started.</div>';
+
+  const dailies=state.entries.filter(isDaily);
+  const uniq=a=>[...new Set(a.filter(Boolean))];
+  document.getElementById('clientList').innerHTML=uniq(dailies.map(e=>e.client)).map(n=>`<option value="${esc(n)}">`).join('');
+  updateProjectList();
 
   // projects list
   const plist=[...state.entries.filter(isProject)].sort((a,b)=>b.date.localeCompare(a.date));
   document.getElementById('projects').innerHTML=plist.length?plist.map(p=>`
-    <div class="entry"><div><div>${esc(p.note||'Project')}</div><div class="d">${parse(p.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})} · covers ${(p.amount/daily).toFixed(1)} workdays</div></div>
-    <div style="display:flex;align-items:center;gap:6px"><span class="a mono" style="color:var(--gold)">${fmt2(p.amount)}</span><button class="del" title="Delete" onclick="del('${p.id}')">✕</button></div></div>`).join('')
+    <div class="entry${editingIds().includes(String(p.id))?' editing':''}"><div><div>${esc(p.note||'Project')}</div><div class="d">${parse(p.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})} · covers ${(p.amount/daily).toFixed(1)} workdays</div></div>
+    <div style="display:flex;align-items:center;gap:6px"><span class="a amt-proj">${fmt2(p.amount)}</span><button class="edit" title="Edit" onclick="startEdit('${p.id}')">✎</button><button class="del" title="Delete" onclick="del('${p.id}')">✕</button></div></div>`).join('')
     :'<div class="empty">No project fees yet. Add a lump sum and watch the calendar jump ahead.</div>';
 
   // products list + stats
@@ -156,8 +168,8 @@ function render(){
   document.getElementById('prodList').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
   const prl=[...state.entries.filter(isProduct)].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
   document.getElementById('products').innerHTML=prl.length?prl.map(p=>`
-    <div class="entry"><div><div>${esc(p.note)}${(p.qty||1)>1?` <span class="d">×${p.qty}</span>`:''}</div><div class="d">${parse(p.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}${p.channel?' · '+esc(p.channel):''}${p.fees?' · fees '+fmt2(p.fees):''}</div></div>
-    <div style="display:flex;align-items:center;gap:6px"><span class="a mono" style="color:var(--purple)">${fmt2(p.amount)}</span><button class="del" title="Delete" onclick="del('${p.id}')">✕</button></div></div>`).join('')
+    <div class="entry${editingIds().includes(String(p.id))?' editing':''}"><div><div>${esc(p.note)}${(p.qty||1)>1?` <span class="d">×${p.qty}</span>`:''}</div><div class="d">${parse(p.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}${p.channel?' · '+esc(p.channel):''}${p.fees?' · fees '+fmt2(p.fees):''}</div></div>
+    <div style="display:flex;align-items:center;gap:6px"><span class="a amt-prod">${fmt2(p.amount)}</span><button class="edit" title="Edit" onclick="startEdit('${p.id}')">✎</button><button class="del" title="Delete" onclick="del('${p.id}')">✕</button></div></div>`).join('')
     :'<div class="empty">No product sales yet. Prints, canvases, anything you sell.</div>';
 
   // workday calendar: fill workdays in order from Jan 1 with everything earned (total ÷ daily target)
@@ -197,7 +209,7 @@ function render(){
       else{
         const {f,idx}=fillMap[k];
         if(f>=1){ cls=passed?'done':'banked'; tip=`workday ${idx}: covered`; }
-        else if(f>0){ cls=passed?'missed':''; const c=passed?'61,220,132':'61,220,132'; style=`background:linear-gradient(to top,rgba(${c},${passed?.9:.38}) ${f*100}%,#0d1411 ${f*100}%)`; tip=`workday ${idx}: ${Math.round(f*100)}% covered`; }
+        else if(f>0){ cls=passed?'missed':''; style=`background:linear-gradient(to top,var(${passed?'--cal-fill':'--cal-ahead'}) ${f*100}%,var(--cal-base) ${f*100}%)`; tip=`workday ${idx}: ${Math.round(f*100)}% covered`; }
         else { cls=passed?'missed':''; tip=`workday ${idx}: ${passed?'not covered yet':'to earn'}`; }
       }
       const amt=(days[k]||0);
@@ -219,8 +231,8 @@ function renderHours(){
   if(s.goalMet){ set('hToday','Done 🎉','good'); document.getElementById('hTodaySub').textContent='goal met, every hour is a bonus'; }
   else if(s.beforeStart){ set('hToday',H(h.base),''); document.getElementById('hTodaySub').textContent=`base target per workday once ${s.year} starts`; }
   else if(!s.isWorkday){ set('hToday','Off',''); document.getElementById('hTodaySub').textContent='weekend or day off'; }
-  else if(h.today<=0){ set('hToday','0h ✅','good'); document.getElementById('hTodaySub').textContent=s.todayEarned>0?`${H(h.todayLogged)} worth logged today`:'today is already covered'; }
-  else { set('hToday',H(h.today),h.today>h.base*1.05?'warn':''); document.getElementById('hTodaySub').textContent=(s.todayEarned>0?`${H(h.todayLogged)} logged · `:'')+`base ${H(h.base)}`; }
+  else if(h.today<=0){ set('hToday','0h ✅','good'); document.getElementById('hTodaySub').textContent=s.todayEarned>0?(h.todayActual?`${H(h.todayLogged)} worked today`:`${H(h.todayLogged)} worth logged today`):'today is already covered'; }
+  else { set('hToday',H(h.today),h.today>h.base*1.05?'warn':''); document.getElementById('hTodaySub').textContent=(s.todayEarned>0?`${H(h.todayLogged)} ${h.todayActual?'worked':'logged'} · `:'')+`base ${H(h.base)}`; }
 
   const diff=h.perWorkday-h.base, mins=Math.round(Math.abs(diff)*60);
   set('hPer',s.goalMet?'—':H(h.perWorkday), s.goalMet?'':(diff>0.02?'warn':diff<-0.02?'good':''));
@@ -312,10 +324,66 @@ async function doInstall(){ if(!deferredInstall) return; deferredInstall.prompt(
 function hideInstall(){ document.getElementById('installCard').hidden=true; try{ localStorage.setItem('hide-install','1'); }catch(e){} }
 
 function del(id){
-  if(!confirm('Delete this entry?')) return;
-  if(String(id).startsWith('off-')) state.off=state.off.filter(d=>'off-'+d!==id);
-  else state.entries=state.entries.filter(e=>String(e.id)!==String(id));
+  id=String(id);
+  if(id.startsWith('off-')){
+    const d=id.slice(4); state.off=state.off.filter(x=>x!==d); save(); render();
+    toastAction('Day off removed','Undo',()=>{ state.off.push(d); save(); render(); });
+    return;
+  }
+  const i=state.entries.findIndex(e=>String(e.id)===id); if(i<0) return;
+  const [gone]=state.entries.splice(i,1);
+  Object.keys(editing).forEach(t=>{ if(editing[t]===id) cancelEdit(t); });
   save(); render();
+  toastAction('Entry deleted','Undo',()=>{ state.entries.splice(i,0,gone); save(); render(); toast('Restored'); });
+}
+function toastAction(msg,label,fn){
+  const t=document.getElementById('toast'); t.innerHTML=''; t.append(document.createTextNode(msg));
+  const b=document.createElement('button'); b.textContent=label; b.onclick=()=>{ t.classList.remove('show'); fn(); }; t.append(b);
+  t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),6000);
+}
+
+// ---------- Editing ----------
+const editing={daily:null,project:null,product:null};
+const FORM={daily:{form:'entryForm',btn:'Add to the board →'},project:{form:'projectForm',btn:'Add project fee →'},product:{form:'productForm',btn:'Add product sale →'}};
+const editingIds=()=>Object.values(editing).filter(Boolean);
+const typeOf=e=>isProject(e)?'project':isProduct(e)?'product':'daily';
+function setEditUI(t,on){
+  const f=document.getElementById(FORM[t].form);
+  f.querySelector('button[type=submit]').textContent=on?'Save changes ✓':FORM[t].btn;
+  document.getElementById('cancel-'+t).hidden=!on;
+  if(t==='daily') document.getElementById('offBtn').hidden=on;
+  f.closest('.card').classList.toggle('editing',on);
+}
+function startEdit(id){
+  const e=state.entries.find(x=>String(x.id)===String(id)); if(!e) return;
+  const t=typeOf(e); editing[t]=String(e.id);
+  const v=(k,val)=>document.getElementById(k).value=val??'';
+  if(t==='daily'){ v('dClient',e.client||(!e.project?e.note:'')); v('dProject',e.project); v('dHours',e.hours||''); v('dRate',e.rate||''); v('amount',e.amount); v('date',e.date); amountTouched=!(e.hours>0&&e.rate>0); updateAmount(); }
+  else if(t==='project'){ v('projName',e.note); v('projAmount',e.amount); v('projDate',e.date); }
+  else { v('prodName',e.note); v('prodQty',e.qty||1); v('prodPrice',e.unitPrice??e.amount); v('prodFees',e.fees||''); v('prodChannel',e.channel); v('prodDate',e.date); document.getElementById('prodQty').dispatchEvent(new Event('input')); }
+  setEditUI(t,true); render();
+  const card=document.getElementById(FORM[t].form).closest('.card');
+  card.scrollIntoView({behavior:'smooth',block:'center'});
+  setTimeout(()=>document.getElementById(t==='daily'?'dHours':t==='project'?'projAmount':'prodPrice').focus({preventScroll:true}),350);
+}
+function cancelEdit(t){
+  editing[t]=null; setEditUI(t,false);
+  const today=iso(new Date());
+  if(t==='daily'){ resetDaily(); }
+  else if(t==='project'){ ['projName','projAmount'].forEach(k=>document.getElementById(k).value=''); document.getElementById('projDate').value=today; }
+  else { ['prodName','prodPrice','prodFees'].forEach(k=>document.getElementById(k).value=''); document.getElementById('prodQty').value=1; document.getElementById('prodDate').value=today; document.getElementById('prodNet').textContent='Net: $0'; }
+  render();
+}
+// unique, increasing ids even when two entries are saved in the same millisecond
+function newId(){ const max=state.entries.reduce((a,e)=>Math.max(a,+e.id||0),0); return Math.max(Date.now(),max+1); }
+// add a new entry, or replace the one being edited (keeps its id and position)
+function upsert(t,entry){
+  if(editing[t]){
+    const i=state.entries.findIndex(x=>String(x.id)===editing[t]);
+    if(i>=0) state.entries[i]={...state.entries[i],...entry,id:state.entries[i].id};
+    return true;
+  }
+  state.entries.push({id:newId(),...entry}); return false;
 }
 
 function logOff(){
@@ -328,14 +396,17 @@ function logOff(){
 
 document.getElementById('entryForm').addEventListener('submit',e=>{
   e.preventDefault();
+  const hours=parseFloat(document.getElementById('dHours').value)||0, rate=parseFloat(document.getElementById('dRate').value)||0;
+  const client=document.getElementById('dClient').value.trim(), project=document.getElementById('dProject').value.trim();
   const amount=parseFloat(document.getElementById('amount').value);
   const date=document.getElementById('date').value;
   if(!(amount>=0)||!date) return;
-  state.entries.push({id:Date.now(),type:'daily',date,amount,note:document.getElementById('noteIn').value.trim()});
-  save(); render();
-  document.getElementById('amount').value=''; document.getElementById('noteIn').value='';
+  const wasEdit=upsert('daily',{type:'daily',date,amount,client,project,hours,rate,note:''});
+  if(client&&rate>0){ state.clientRates=state.clientRates||{}; state.clientRates[client]=rate; }
+  save();
+  if(wasEdit) cancelEdit('daily'); else { resetDaily(true); render(); }
   if(!curP().contains(date)) toast(`Saved, but it's outside the current period, so it doesn't count yet.`);
-  else toast(pick(['Logged! 💸','On the board!','Another brick in the wall 🧱','Stacking it up!']));
+  else toast(wasEdit?'Entry updated ✓':pick(['Logged! 💸','On the board!','Another brick in the wall 🧱','Stacking it up!']));
 });
 
 document.getElementById('projectForm').addEventListener('submit',e=>{
@@ -344,11 +415,11 @@ document.getElementById('projectForm').addEventListener('submit',e=>{
   const date=document.getElementById('projDate').value;
   const name=document.getElementById('projName').value.trim();
   if(!(amount>0)||!date||!name) return;
-  state.entries.push({id:Date.now(),type:'project',date,amount,note:name});
-  save(); render();
-  document.getElementById('projAmount').value=''; document.getElementById('projName').value='';
+  const wasEdit=upsert('project',{type:'project',date,amount,note:name});
+  save();
+  if(wasEdit) cancelEdit('project'); else { render(); document.getElementById('projAmount').value=''; document.getElementById('projName').value=''; }
   if(!curP().contains(date)) toast(`Saved, but it's outside the current period, so it doesn't count yet.`);
-  else toast('Project fee added 💼');
+  else toast(wasEdit?'Project fee updated ✓':'Project fee added 💼');
 });
 
 function prodNet(){
@@ -364,12 +435,41 @@ document.getElementById('productForm').addEventListener('submit',e=>{
   const {q,pr,f,net}=prodNet();
   if(!name||!date||!(q>0)) return;
   const ch=document.getElementById('prodChannel').value.trim();
-  state.entries.push({id:Date.now(),type:'product',date,amount:net,qty:q,unitPrice:pr,fees:f,channel:ch,note:name});
+  const wasEdit=upsert('product',{type:'product',date,amount:net,qty:q,unitPrice:pr,fees:f,channel:ch,note:name});
   try{ localStorage.setItem('last-channel',ch); }catch(err){}
-  save(); render();
-  document.getElementById('prodName').value=''; document.getElementById('prodPrice').value=''; document.getElementById('prodFees').value=''; document.getElementById('prodQty').value=1;
-  document.getElementById('prodNet').textContent='Net: $0';
-  toast(curP().contains(date)?`Sold! +${fmt2(net)} 🖼`:`Saved, but it's outside the current period, so it doesn't count yet.`);
+  save();
+  if(wasEdit) cancelEdit('product'); else { render(); document.getElementById('prodName').value=''; document.getElementById('prodPrice').value=''; document.getElementById('prodFees').value=''; document.getElementById('prodQty').value=1; document.getElementById('prodNet').textContent='Net: $0'; }
+  toast(!curP().contains(date)?`Saved, but it's outside the current period, so it doesn't count yet.`:wasEdit?'Sale updated ✓':`Sold! +${fmt2(net)} 🖼`);
+});
+
+// ---------- Daily form: hours × rate ----------
+function updateProjectList(){
+  const c=document.getElementById('dClient').value.trim();
+  const ps=[...new Set(state.entries.filter(e=>isDaily(e)&&e.project&&(!c||e.client===c)).map(e=>e.project))];
+  document.getElementById('projectList').innerHTML=ps.map(n=>`<option value="${esc(n)}">`).join('');
+}
+let amountTouched=false;
+function rateFor(client){ return (state.clientRates&&state.clientRates[client])||state.rate||70; }
+function updateAmount(){
+  const h=parseFloat(document.getElementById('dHours').value), r=parseFloat(document.getElementById('dRate').value);
+  const hint=document.getElementById('amountHint');
+  if(h>0&&r>0&&!amountTouched){ document.getElementById('amount').value=Math.round(h*r*100)/100; hint.textContent=`= ${GoalCalc.fmtH(h)} × ${fmt2(r)}/hr`; }
+  else hint.textContent=amountTouched&&h>0&&r>0?'(entered by hand)':'= hours × rate';
+}
+function resetDaily(keepClient){
+  const c=document.getElementById('dClient').value, p=document.getElementById('dProject').value;
+  ['dClient','dProject','dHours','amount'].forEach(k=>document.getElementById(k).value='');
+  if(keepClient){ document.getElementById('dClient').value=c; document.getElementById('dProject').value=p; }
+  document.getElementById('dRate').value=rateFor(document.getElementById('dClient').value.trim());
+  document.getElementById('date').value=iso(new Date());
+  amountTouched=false; updateAmount();
+}
+['dHours','dRate'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{ amountTouched=false; updateAmount(); }));
+document.getElementById('amount').addEventListener('input',()=>{ amountTouched=document.getElementById('amount').value!==''; updateAmount(); });
+document.getElementById('dClient').addEventListener('change',()=>{
+  const c=document.getElementById('dClient').value.trim();
+  if(!editing.daily) { document.getElementById('dRate').value=rateFor(c); amountTouched=false; updateAmount(); }
+  updateProjectList();
 });
 
 function openSettings(){
@@ -395,18 +495,22 @@ document.getElementById('importFile').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{ const s=JSON.parse(await f.text()); if(!Array.isArray(s.entries)) throw 0;
     if(!confirm(`Replace current data with ${s.entries.length} entries from backup?`)) return;
-    state={goal:s.goal||200000,year:s.year||2027,weeksOff:s.weeksOff??4,rate:s.rate||75,practice:s.practice!==false,practiceStart:s.practiceStart||state.practiceStart,entries:s.entries,off:Array.isArray(s.off)?s.off:[]}; save(); render(); toast('Backup restored');
+    state={goal:s.goal||200000,year:s.year||2027,weeksOff:s.weeksOff??4,rate:s.rate||70,rateV2:true,practice:s.practice!==false,practiceStart:s.practiceStart||state.practiceStart,entries:s.entries,off:Array.isArray(s.off)?s.off:[]}; save(); render(); toast('Backup restored');
   }catch(err){ toast('That file is not a valid backup'); }
   e.target.value='';
 });
 
 load();
+// one-time switch from the old $75 default to $70/hr
+if(!state.rateV2){ if(state.rate===75||!(state.rate>0)) state.rate=70; state.rateV2=true; try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
 if(!state.practiceStart && new Date()<new Date(state.year,0,1)){ state.practiceStart=iso(new Date()); try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
 document.getElementById('date').value=iso(new Date());
 document.getElementById('projDate').value=iso(new Date());
+document.getElementById('dRate').value=rateFor('');
 document.getElementById('prodDate').value=iso(new Date());
 try{ document.getElementById('prodChannel').value=localStorage.getItem('last-channel')||'Etsy'; }catch(e){ document.getElementById('prodChannel').value='Etsy'; }
 render();
+if(window.Theme) Theme.apply();
 mirror();
 showInstall();
 if('serviceWorker' in navigator && location.protocol!=='file:'){

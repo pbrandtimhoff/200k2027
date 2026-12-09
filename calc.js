@@ -40,6 +40,7 @@
     const off = new Set((state.off||[]).filter(P.contains));
     const total = entries.reduce((a,e)=>a+e.amount,0);
     const todayEarned = entries.filter(e=>e.date===todayIso).reduce((a,e)=>a+e.amount,0);
+    const todayHoursLogged = entries.filter(e=>e.date===todayIso&&e.hours>0).reduce((a,e)=>a+e.hours,0);
 
     const vacBudget = P.vacBudget;
     let weekdaysTotal=0, workedSoFar=0, weekdaysLeft=0, futureOff=0;
@@ -69,9 +70,9 @@
     const coveredToday = covered >= workedSoFar+1;
     const needToday = isWorkday && !coveredToday ? Math.max(todayShare-todayEarned,0) : 0;
 
-    const rate = state.rate>0 ? state.rate : 75;
+    const rate = state.rate>0 ? state.rate : 70;
     const hours = { rate, base: daily/rate, perWorkday: needPerWorkday/rate, today: needToday/rate,
-      perWeek: needPerWorkday*5/rate, bank: aheadDays*daily/rate, todayLogged: todayEarned/rate };
+      perWeek: needPerWorkday*5/rate, bank: aheadDays*daily/rate, todayLogged: todayHoursLogged>0 ? todayHoursLogged : todayEarned/rate, todayActual: todayHoursLogged>0 };
 
     return { hours, now, todayIso, year, goal, periodId:P.id, periodName:P.name, isPractice:P.isPractice, total, todayEarned, daily, covered, elapsedWork, aheadDays,
       remaining, workdaysLeft, needPerWorkday, needToday, isWorkday, coveredToday,

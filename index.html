@@ -20,14 +20,14 @@
   apply();
 })();
 </script>
-<link rel="manifest" href="manifest.json?v=12">
+<link rel="manifest" href="manifest.json?v=13">
 <meta name="theme-color" content="#F3EFF7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="$200K 2027">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=12">
-<link rel="icon" href="icon-192.png?v=12">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=13">
+<link rel="icon" href="icon-192.png?v=13">
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -302,6 +302,13 @@
   html[data-dark] dialog::backdrop{background:rgba(5,1,10,.7)}
   html[data-dark] .toast{background:var(--paper);color:var(--ink);border-color:var(--paper)}
   html[data-dark] .toast button{border-color:var(--ink)}
+  #syncDlg[open]{display:flex;flex-direction:column;gap:12px}
+  .sync-lede{font-size:14px;line-height:1.45}
+  .sync-info{font-size:14px;line-height:1.6}
+  .sync-msg{font-size:13px;font-weight:600;min-height:1em}
+  .sync-msg.bad,.sync-err{color:var(--red)}
+  .settings-btn.sync-warn{background:var(--blush)}
+  html[data-dark] .settings-btn.sync-warn{background:#4A1035}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -313,6 +320,7 @@
       <h1>Road to <span id="goalTitle">$200K</span></h1>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="settings-btn" id="syncBtn" onclick="Sync.open()" title="Sync between devices">☁ Sync</button>
       <button class="settings-btn" id="themeBtn" onclick="Theme.cycle()" title="Switch theme">◐ Auto</button>
       <button class="settings-btn" id="alertBtn" onclick="enableAlerts()">🔔 Alerts</button>
       <button class="settings-btn" onclick="openSettings()">⚙ Settings</button>
@@ -441,15 +449,34 @@
     <input type="file" id="importFile" accept=".json" hidden>
   </div>
   <p class="note">Your entries are saved only in this browser. Nothing is uploaded or stored in the repo. Export a backup now and then.</p>
-  <p class="note ver">version 12 · dark mode</p>
+  <p class="note ver">version 13 · cloud sync</p>
 </div>
+
+<dialog id="syncDlg">
+  <h2>☁ Sync</h2>
+  <p class="sync-lede">Sign in with the same email on your phone and your computer to keep one board everywhere.</p>
+  <div id="syncNotSet" hidden><p class="sync-msg bad">Sync isn't set up yet: add your Supabase details to <b>config.js</b> in your GitHub repo.</p></div>
+  <form id="syncOut" onsubmit="event.preventDefault();Sync.signIn(false)">
+    <div><label>Email</label><input type="email" id="syncEmail" autocomplete="email" required></div>
+    <div><label>Password</label><input type="password" id="syncPass" autocomplete="current-password" minlength="6" required></div>
+    <button class="btn" type="submit">Sign in</button>
+    <button class="btn ghost" type="button" onclick="Sync.signIn(true)">Create account</button>
+  </form>
+  <div id="syncIn" hidden>
+    <p class="sync-info" id="syncInfo"></p>
+    <button class="btn" type="button" onclick="Sync.syncNow()">Sync now</button>
+    <button class="btn ghost" type="button" onclick="Sync.signOut()">Sign out</button>
+  </div>
+  <p class="sync-msg" id="syncMsg"></p>
+  <button class="btn ghost" type="button" onclick="document.getElementById('syncDlg').close()">Close</button>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog" id="settingsForm">
     <h2>Settings</h2>
-    <div><label>Annual goal ($)</label><input type="number" id="setGoal" min="1" step="1000"></div>
+    <div><label>Annual goal ($)</label><input type="number" id="setGoal" min="1" step="any"></div>
     <div><label>Goal year</label><input type="number" id="setYear" min="2000" max="2100"></div>
-    <div><label>Hourly rate ($)</label><input type="number" id="setRate" min="1" step="1"></div>
+    <div><label>Hourly rate ($)</label><input type="number" id="setRate" min="1" step="any"></div>
     <div><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;color:var(--text)"><input type="checkbox" id="setPractice" style="width:auto;margin:0"> Practice run until Jan 1</label></div>
     <div><label>Weeks off per year</label><input type="number" id="setWeeksOff" min="0" max="26" step="1"></div>
     <button class="btn" value="save">Save</button>
@@ -459,7 +486,10 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="calc.js?v=12"></script>
-<script src="main.js?v=12"></script>
+<script src="supabase.js?v=13"></script>
+<script src="config.js?v=13"></script>
+<script src="sync.js?v=13"></script>
+<script src="calc.js?v=13"></script>
+<script src="main.js?v=13"></script>
 </body>
 </html>

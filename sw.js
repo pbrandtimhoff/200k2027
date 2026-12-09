@@ -1,6 +1,6 @@
-importScripts('./calc.js?v=12');
-const CACHE='road-to-goal-v12';
-const SHELL=['./','./index.html','./calc.js','./calc.js?v=12','./main.js?v=12','./manifest.json','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+importScripts('./calc.js?v=13');
+const CACHE='road-to-goal-v13';
+const SHELL=['./','./supabase.js?v=13','./config.js?v=13','./sync.js?v=13','./index.html','./calc.js','./calc.js?v=13','./main.js?v=13','./manifest.json','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 
 self.addEventListener('install',e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });

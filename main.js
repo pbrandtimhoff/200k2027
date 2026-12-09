@@ -11,7 +11,18 @@ function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s&&Array
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ toast('Could not save in this browser'); }
   mirror(); setTimeout(maybeNotify,300);
+  if(window.Sync) Sync.schedule();
 }
+// used by sync.js to read and replace the board after merging with the cloud copy
+window.App={
+  getState:()=>JSON.parse(JSON.stringify(state)),
+  setState:s=>{ state={...state,...s}; try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} mirror(); render(); },
+  toast:m=>toast(m)
+};
+const now=()=>Date.now();
+const tomb=k=>{ state.deleted=state.deleted||{}; state.deleted[String(k)]=now(); };
+const untomb=k=>{ if(state.deleted) delete state.deleted[String(k)]; };
+const markOff=d=>{ state.offAt=state.offAt||{}; state.offAt[d]=now(); untomb('off-'+d); };
 // copy data to IndexedDB so the background worker can check your numbers
 function mirror(){ try{ KV.set('state',JSON.parse(JSON.stringify(state))).catch(()=>{}); }catch(e){} }
 
@@ -326,15 +337,15 @@ function hideInstall(){ document.getElementById('installCard').hidden=true; try{
 function del(id){
   id=String(id);
   if(id.startsWith('off-')){
-    const d=id.slice(4); state.off=state.off.filter(x=>x!==d); save(); render();
-    toastAction('Day off removed','Undo',()=>{ state.off.push(d); save(); render(); });
+    const d=id.slice(4); state.off=state.off.filter(x=>x!==d); tomb('off-'+d); save(); render();
+    toastAction('Day off removed','Undo',()=>{ state.off.push(d); markOff(d); save(); render(); });
     return;
   }
   const i=state.entries.findIndex(e=>String(e.id)===id); if(i<0) return;
-  const [gone]=state.entries.splice(i,1);
+  const [gone]=state.entries.splice(i,1); tomb(gone.id);
   Object.keys(editing).forEach(t=>{ if(editing[t]===id) cancelEdit(t); });
   save(); render();
-  toastAction('Entry deleted','Undo',()=>{ state.entries.splice(i,0,gone); save(); render(); toast('Restored'); });
+  toastAction('Entry deleted','Undo',()=>{ gone.u=now(); untomb(gone.id); state.entries.splice(i,0,gone); save(); render(); toast('Restored'); });
 }
 function toastAction(msg,label,fn){
   const t=document.getElementById('toast'); t.innerHTML=''; t.append(document.createTextNode(msg));
@@ -380,17 +391,17 @@ function newId(){ const max=state.entries.reduce((a,e)=>Math.max(a,+e.id||0),0);
 function upsert(t,entry){
   if(editing[t]){
     const i=state.entries.findIndex(x=>String(x.id)===editing[t]);
-    if(i>=0) state.entries[i]={...state.entries[i],...entry,id:state.entries[i].id};
+    if(i>=0) state.entries[i]={...state.entries[i],...entry,id:state.entries[i].id,u:now()};
     return true;
   }
-  state.entries.push({id:newId(),...entry}); return false;
+  state.entries.push({id:newId(),...entry,u:now()}); return false;
 }
 
 function logOff(){
   const date=document.getElementById('date').value; if(!date) return;
   if(!isWeekday(parse(date))){ toast("That's a weekend. It's already off."); return; }
   if(state.off.includes(date)){ toast('Already marked as a day off'); return; }
-  state.off.push(date); save(); render();
+  state.off.push(date); markOff(date); save(); render();
   toast('Day off logged 🌴');
 }
 
@@ -483,7 +494,7 @@ function openSettings(){
 document.getElementById('settings').addEventListener('close',function(){
   if(this.returnValue!=='save') return;
   const g=parseFloat(document.getElementById('setGoal').value), y=parseInt(document.getElementById('setYear').value), w=parseFloat(document.getElementById('setWeeksOff').value), r=parseFloat(document.getElementById('setRate').value);
-  if(g>0) state.goal=g; if(y>1999&&y<2101) state.year=y; if(w>=0&&w<=26) state.weeksOff=w; if(r>0) state.rate=r; state.practice=document.getElementById('setPractice').checked; save(); render();
+  if(g>0) state.goal=g; if(y>1999&&y<2101) state.year=y; if(w>=0&&w<=26) state.weeksOff=w; if(r>0) state.rate=r; state.practice=document.getElementById('setPractice').checked; state.settingsAt=now(); save(); render();
 });
 
 function exportData(){
@@ -495,7 +506,7 @@ document.getElementById('importFile').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{ const s=JSON.parse(await f.text()); if(!Array.isArray(s.entries)) throw 0;
     if(!confirm(`Replace current data with ${s.entries.length} entries from backup?`)) return;
-    state={goal:s.goal||200000,year:s.year||2027,weeksOff:s.weeksOff??4,rate:s.rate||70,rateV2:true,practice:s.practice!==false,practiceStart:s.practiceStart||state.practiceStart,entries:s.entries,off:Array.isArray(s.off)?s.off:[]}; save(); render(); toast('Backup restored');
+    state={goal:s.goal||200000,year:s.year||2027,weeksOff:s.weeksOff??4,rate:s.rate||70,rateV2:true,practice:s.practice!==false,practiceStart:s.practiceStart||state.practiceStart,entries:s.entries.map(e=>({...e,u:now()})),off:Array.isArray(s.off)?s.off:[],offAt:{},deleted:{},settingsAt:now(),clientRates:s.clientRates||{}}; (state.off||[]).forEach(d=>state.offAt[d]=now()); save(); render(); toast('Backup restored');
   }catch(err){ toast('That file is not a valid backup'); }
   e.target.value='';
 });
@@ -511,6 +522,7 @@ document.getElementById('prodDate').value=iso(new Date());
 try{ document.getElementById('prodChannel').value=localStorage.getItem('last-channel')||'Etsy'; }catch(e){ document.getElementById('prodChannel').value='Etsy'; }
 render();
 if(window.Theme) Theme.apply();
+if(window.Sync) Sync.init();
 mirror();
 showInstall();
 if('serviceWorker' in navigator && location.protocol!=='file:'){
